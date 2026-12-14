@@ -5,6 +5,8 @@
 #include "common/spdlog.h"
 #include "system/allocator.h"
 
+#include <cstring>
+
 #if WASMEDGE_OS_LINUX || WASMEDGE_OS_MACOS
 extern "C" {
 extern void __register_frame(void *);
@@ -30,6 +32,12 @@ inline constexpr uint64_t roundUpPageBoundary(const uint64_t Value) {
 #else
   return roundDownPageBoundary(Value + UINT64_C(4095));
 #endif
+}
+
+uint32_t readEHFrameLength(const uint8_t *Address) noexcept {
+  uint32_t Length;
+  std::memcpy(&Length, Address, sizeof(Length));
+  return Length;
 }
 } // namespace
 
@@ -143,7 +151,7 @@ Expect<void> AOTSection::load(const AST::AOTSection &AOTSec) noexcept {
     const auto End = EHFrameAddress + EHFrameSize;
 
     while (End - Iter > 4) {
-      const uint32_t Length = *reinterpret_cast<const uint32_t *>(Iter);
+      const uint32_t Length = readEHFrameLength(Iter);
       if (Length == 0 || Length > static_cast<uint64_t>(End - Iter) - 4) {
         break;
       }
@@ -176,7 +184,7 @@ void AOTSection::unload() noexcept {
       const auto End = EHFrameAddress + EHFrameSize;
 
       while (End - Iter > 4) {
-        const uint32_t Length = *reinterpret_cast<const uint32_t *>(Iter);
+        const uint32_t Length = readEHFrameLength(Iter);
         if (Length == 0 || Length > static_cast<uint64_t>(End - Iter) - 4) {
           break;
         }
